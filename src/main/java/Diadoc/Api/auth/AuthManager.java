@@ -1,52 +1,66 @@
 package Diadoc.Api.auth;
 
-import Diadoc.Api.helpers.Tools;
 import Diadoc.Api.httpClient.DiadocHttpClient;
-import org.apache.http.auth.AuthScope;
 import org.apache.http.client.CredentialsProvider;
-import org.apache.http.impl.client.BasicCredentialsProvider;
 
-public class AuthManager implements IAuthManager {
-    private volatile boolean isAuthenticated;
-    private final String apiClientId;
-    private final CredentialsProvider credentialsProvider;
+/**
+ * Менеджер авторизации (для обратной совместимости).
+ *
+ * @deprecated Рекомендуется использовать {@link SimpleAuthenticateClient} напрямую
+ *             через {@code api.getSimpleAuthClient().authenticate(login, password)}
+ */
+@Deprecated
+public class AuthManager {
 
-    public AuthManager(String apiClientId) {
-        if (Tools.isNullOrEmpty(apiClientId)) {
-            throw new IllegalArgumentException("ApiClientId cannot be empty or null");
+    private final DiadocHttpClient diadocHttpClient;
+
+    public AuthManager(DiadocHttpClient diadocHttpClient) {
+        if (diadocHttpClient == null) {
+            throw new IllegalArgumentException("diadocHttpClient cannot be null");
         }
-        this.apiClientId = apiClientId;
-        isAuthenticated = false;
-        credentialsProvider = new BasicCredentialsProvider();
-        credentialsProvider.setCredentials(AuthScope.ANY, new DiadocCredentials(apiClientId, null));
+        this.diadocHttpClient = diadocHttpClient;
     }
 
-    @Override
-    public AuthenticateClient createAuthenticateClient(DiadocHttpClient httpClient) {
-        return new AuthenticateClient(this, httpClient);
-    }
-
-    @Override
+    /**
+     * Получить провайдер учётных данных
+     */
     public CredentialsProvider getCredentialsProvider() {
-        return credentialsProvider;
+        return diadocHttpClient.getCredentialsProvider();
     }
 
-    @Override
-    public AuthenticationType getAuthenticationType() {
-        return AuthenticationType.DIADOC;
-    }
-
+    /**
+     * Проверить, авторизован ли клиент
+     */
     public boolean isAuthenticated() {
-        return isAuthenticated;
+        return diadocHttpClient.isAuthenticated();
     }
 
+    /**
+     * Установить токен авторизации
+     *
+     * @param authToken токен авторизации (или null для сброса)
+     */
     public void setCredentials(String authToken) {
-        isAuthenticated = authToken != null;
-        credentialsProvider.setCredentials(AuthScope.ANY, new DiadocCredentials(apiClientId, authToken));
+        if (authToken == null || authToken.isEmpty()) {
+            diadocHttpClient.clearCredentials();
+        } else {
+            diadocHttpClient.setCredentials(authToken);
+        }
     }
 
+    /**
+     * Очистить авторизацию
+     */
     public void clearCredentials() {
-        isAuthenticated = false;
-        credentialsProvider.setCredentials(AuthScope.ANY, new DiadocCredentials(apiClientId, null));
+        diadocHttpClient.clearCredentials();
+    }
+
+    /**
+     * Получить текущий токен авторизации
+     *
+     * @return токен или null если не авторизован
+     */
+    public String getAuthToken() {
+        return diadocHttpClient.getAuthToken();
     }
 }

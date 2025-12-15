@@ -1,10 +1,8 @@
 package Diadoc.Api;
 
-import Diadoc.Api.auth.*;
-import Diadoc.Api.auth.oidc.OidcAuthManager;
-import Diadoc.Api.auth.oidc.TokenProvider;
+import Diadoc.Api.auth.AuthManager;
+import Diadoc.Api.auth.SimpleAuthenticateClient;
 import Diadoc.Api.counteragent.CounteragentClient;
-import Diadoc.Api.counteragentGroup.CounteragentGroupClient;
 import Diadoc.Api.department.DepartmentClient;
 import Diadoc.Api.docflow.DocflowClient;
 import Diadoc.Api.document.DocumentClient;
@@ -16,7 +14,6 @@ import Diadoc.Api.events.EventsClient;
 import Diadoc.Api.generateTitle.GenerateClient;
 import Diadoc.Api.httpClient.DiadocHttpClient;
 import Diadoc.Api.message.MessageClient;
-import Diadoc.Api.operators.OperatorClient;
 import Diadoc.Api.organizations.OrganizationClient;
 import Diadoc.Api.parse.ParseClient;
 import Diadoc.Api.powersOfAttorney.PowerOfAttorneyClient;
@@ -25,21 +22,39 @@ import Diadoc.Api.shelf.ShelfClient;
 import Diadoc.Api.sign.SignClient;
 import Diadoc.Api.template.TemplateClient;
 import Diadoc.Api.user.UserClient;
-import Diadoc.Api.partnerEvents.PartnerEventsClient;
 import org.apache.http.HttpHost;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Главный класс Diadoc API.
+ *
+ * Пример использования (авторизация по логину/паролю):
+ * <pre>
+ * // Создаём API клиент
+ * DiadocApi api = new DiadocApi("your-api-key", "https://diadoc-api.kontur.ru");
+ *
+ * // Авторизуемся
+ * api.getSimpleAuthClient().authenticate("login@example.com", "password");
+ *
+ * // Получаем организации
+ * var orgs = api.getOrganizationClient().getMyOrganizations();
+ * for (var org : orgs.getOrganizationsList()) {
+ *     System.out.println(org.getFullName());
+ * }
+ * </pre>
+ */
 public class DiadocApi {
 
-    private final AuthenticationType authenticationType;
+    protected final DiadocHttpClient diadocHttpClient;
+
+    // Клиенты
+    private final SimpleAuthenticateClient simpleAuthClient;
     private final AuthManager authManager;
-    private final AuthenticateClient authClient;
     private final OrganizationClient organizationClient;
     private final DepartmentClient departmentClient;
     private final EmployeeClient employeeClient;
     private final UserClient userClient;
     private final CounteragentClient counteragentClient;
-    private final CounteragentGroupClient counteragentGroupClient;
     private final GenerateClient generateClient;
     private final ShelfClient shelfClient;
     private final MessageClient messageClient;
@@ -54,64 +69,82 @@ public class DiadocApi {
     private final PowerOfAttorneyClient powerOfAttorneyClient;
     private final EmployeePowerOfAttorneyClient employeePowerOfAttorneyClient;
     private final DocumentWorkflowClient documentWorkflowClient;
-    private final OperatorClient operatorClient;
-    private final PartnerEventsClient partnerEventsClient;
-    private final DiadocHttpClient diadocHttpClient;
 
-    public DiadocApi(String apiClientId, String url, @Nullable HttpHost proxyHost, @Nullable ConnectionSettings connectionSettings) {
-        this(new AuthManager(apiClientId), url, proxyHost, connectionSettings);
-    }
-
-    public DiadocApi(TokenProvider tokenProvider,  String url, @Nullable HttpHost proxyHost, @Nullable ConnectionSettings connectionSettings) {
-        this(new OidcAuthManager(tokenProvider), url, proxyHost, connectionSettings);
-    }
-
-    private DiadocApi(IAuthManager authManager, String url, @Nullable HttpHost proxyHost, @Nullable ConnectionSettings connectionSettings) {
-        if (url == null) {
-            throw new IllegalArgumentException("url");
-        }
-        this.authManager = authManager.getAuthenticationType().equals(AuthenticationType.DIADOC) ? (AuthManager) authManager : new FallbackAuthManager();
-        diadocHttpClient = new DiadocHttpClient(authManager.getCredentialsProvider(), url, proxyHost, connectionSettings);
-        authenticationType = authManager.getAuthenticationType();
-        authClient = authManager.createAuthenticateClient(diadocHttpClient);
-        organizationClient = new OrganizationClient(diadocHttpClient);
-        departmentClient = new DepartmentClient(diadocHttpClient);
-        employeeClient = new EmployeeClient(diadocHttpClient);
-        userClient = new UserClient(diadocHttpClient);
-        counteragentClient = new CounteragentClient(diadocHttpClient);
-        counteragentGroupClient = new CounteragentGroupClient(diadocHttpClient);
-        generateClient = new GenerateClient(diadocHttpClient);
-        shelfClient = new ShelfClient(diadocHttpClient);
-        messageClient = new MessageClient(diadocHttpClient);
-        templateClient = new TemplateClient(diadocHttpClient);
-        documentClient = new DocumentClient(diadocHttpClient);
-        eventsClient = new EventsClient(diadocHttpClient);
-        parseClient = new ParseClient(diadocHttpClient);
-        printFormClient = new PrintFormClient(diadocHttpClient);
-        signClient = new SignClient(diadocHttpClient);
-        documentTypeClient = new DocumentTypeClient(diadocHttpClient);
-        docflowClient = new DocflowClient(diadocHttpClient);
-        powerOfAttorneyClient = new PowerOfAttorneyClient(diadocHttpClient);
-        employeePowerOfAttorneyClient = new EmployeePowerOfAttorneyClient(diadocHttpClient);
-        documentWorkflowClient = new DocumentWorkflowClient(diadocHttpClient);
-        operatorClient = new OperatorClient(diadocHttpClient);
-        partnerEventsClient = new PartnerEventsClient(diadocHttpClient);
-    }
-
+    /**
+     * Создать API с указанием API ключа и URL
+     */
     public DiadocApi(String apiClientId, String url) {
         this(apiClientId, url, null, null);
     }
 
-    public AuthenticateClient getAuthClient() {
-        return authClient;
+    /**
+     * Создать API с прокси и настройками соединения
+     */
+    public DiadocApi(String apiClientId, String url,
+                     @Nullable HttpHost proxyHost,
+                     @Nullable ConnectionSettings connectionSettings) {
+        this(new DiadocHttpClient(apiClientId, url, proxyHost, connectionSettings));
+    }
+
+    /**
+     * Создать API с кастомным HTTP клиентом
+     */
+    public DiadocApi(DiadocHttpClient diadocHttpClient) {
+        if (diadocHttpClient == null) {
+            throw new IllegalArgumentException("diadocHttpClient cannot be null");
+        }
+
+        this.diadocHttpClient = diadocHttpClient;
+
+        // Инициализируем клиенты
+        this.simpleAuthClient = new SimpleAuthenticateClient(diadocHttpClient);
+        this.authManager = new AuthManager(diadocHttpClient);
+        this.organizationClient = new OrganizationClient(diadocHttpClient);
+        this.departmentClient = new DepartmentClient(diadocHttpClient);
+        this.employeeClient = new EmployeeClient(diadocHttpClient);
+        this.userClient = new UserClient(diadocHttpClient);
+        this.counteragentClient = new CounteragentClient(diadocHttpClient);
+        this.generateClient = new GenerateClient(diadocHttpClient);
+        this.shelfClient = new ShelfClient(diadocHttpClient);
+        this.messageClient = new MessageClient(diadocHttpClient);
+        this.templateClient = new TemplateClient(diadocHttpClient);
+        this.documentClient = new DocumentClient(diadocHttpClient);
+        this.eventsClient = new EventsClient(diadocHttpClient);
+        this.parseClient = new ParseClient(diadocHttpClient);
+        this.printFormClient = new PrintFormClient(diadocHttpClient);
+        this.signClient = new SignClient(diadocHttpClient);
+        this.documentTypeClient = new DocumentTypeClient(diadocHttpClient);
+        this.docflowClient = new DocflowClient(diadocHttpClient);
+        this.powerOfAttorneyClient = new PowerOfAttorneyClient(diadocHttpClient);
+        this.employeePowerOfAttorneyClient = new EmployeePowerOfAttorneyClient(diadocHttpClient);
+        this.documentWorkflowClient = new DocumentWorkflowClient(diadocHttpClient);
+    }
+
+    // === Клиенты авторизации ===
+
+    /**
+     * Простой клиент авторизации (логин/пароль, без КриптоПро)
+     */
+    public SimpleAuthenticateClient getSimpleAuthClient() {
+        return simpleAuthClient;
+    }
+
+    /**
+     * @deprecated Используйте {@link #getSimpleAuthClient()} для авторизации по логину/паролю
+     */
+    @Deprecated
+    public AuthManager getAuthManager() {
+        return authManager;
+    }
+
+    // === Клиенты API ===
+
+    public OrganizationClient getOrganizationClient() {
+        return organizationClient;
     }
 
     public DepartmentClient getDepartmentClient() {
         return departmentClient;
-    }
-
-    public OrganizationClient getOrganizationClient() {
-        return organizationClient;
     }
 
     public EmployeeClient getEmployeeClient() {
@@ -126,10 +159,6 @@ public class DiadocApi {
         return counteragentClient;
     }
 
-    public CounteragentGroupClient getCounteragentGroupClient() {
-        return counteragentGroupClient;
-    }
-
     public GenerateClient getGenerateClient() {
         return generateClient;
     }
@@ -142,6 +171,14 @@ public class DiadocApi {
         return messageClient;
     }
 
+    public TemplateClient getTemplateClient() {
+        return templateClient;
+    }
+
+    /**
+     * @deprecated Используйте {@link #getTemplateClient()}
+     */
+    @Deprecated
     public TemplateClient templateClient() {
         return templateClient;
     }
@@ -182,41 +219,28 @@ public class DiadocApi {
         return employeePowerOfAttorneyClient;
     }
 
+    public DocumentWorkflowClient getDocumentWorkflowClient() {
+        return documentWorkflowClient;
+    }
+
     /**
-     * @deprecated
-     * Use {@link #getDocumentWorkflowClient()}
+     * @deprecated Используйте {@link #getDocumentWorkflowClient()}
      */
     @Deprecated
     public DocumentWorkflowClient gDocumentWorkflowClient() {
         return documentWorkflowClient;
     }
 
-    public DocumentWorkflowClient getDocumentWorkflowClient() {
-        return documentWorkflowClient;
-    }
-
-    public AuthManager getAuthManager() {
-        return authManager;
-    }
-
-    public AuthenticationType getAuthenticationType() {
-        return authenticationType;
-    }
-
-    public TemplateClient getTemplateClient() {
-        return templateClient;
-    }
-
-    public OperatorClient getOperatorClient() {
-        return operatorClient;
-    }
-
-    public PartnerEventsClient getPartnerEventsClient() { return partnerEventsClient; }
-
+    /**
+     * Получить HTTP клиент (для низкоуровневого доступа)
+     */
     public DiadocHttpClient getDiadocHttpClient() {
         return diadocHttpClient;
     }
 
+    /**
+     * Установить информацию о решении
+     */
     public void setSolutionInfo(String solutionInfo) {
         diadocHttpClient.setSolutionInfo(solutionInfo);
     }

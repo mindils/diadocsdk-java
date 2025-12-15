@@ -81,34 +81,6 @@
             <version>${mail.version}</version>
         </dependency>
 
-        <!-- local -->
-        <dependency>
-            <groupId>ru.cryptopro</groupId>
-            <artifactId>jcp</artifactId>
-            <version>${jcp.version}</version>
-        </dependency>
-
-        <!-- local -->
-        <dependency>
-            <groupId>com.objsys.asn1j</groupId>
-            <artifactId>asn1rt</artifactId>
-            <version>${asn1rt.version}</version>
-        </dependency>
-
-        <!-- local -->
-        <dependency>
-            <groupId>ru.cryptopro</groupId>
-            <artifactId>asn1p</artifactId>
-            <version>${asn1rt.version}</version>
-        </dependency>
-
-        <!-- local -->
-        <dependency>
-            <groupId>ru.cryptopro</groupId>
-            <artifactId>jcryptop</artifactId>
-            <version>${jcryptop.version}</version>
-        </dependency>
-
         <!-- https://mvnrepository.com/artifact/org.jetbrains/annotations -->
         <dependency>
             <groupId>org.jetbrains</groupId>

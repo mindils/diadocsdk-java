@@ -2,8 +2,9 @@ package Diadoc.Api.httpClient;
 
 import Diadoc.Api.ConnectionSettings;
 import Diadoc.Api.Constants.Headers;
-import Diadoc.Api.exceptions.DiadocException;
+import Diadoc.Api.auth.DiadocCredentials;
 import Diadoc.Api.auth.DiadocPreemptiveAuthRequestInterceptor;
+import Diadoc.Api.exceptions.DiadocException;
 import Diadoc.Api.exceptions.DiadocSdkException;
 import Diadoc.Api.exceptions.KonturHttpException;
 import Diadoc.Api.helpers.EnvironmentHelpers;
@@ -11,9 +12,11 @@ import Diadoc.Api.helpers.System7Emu;
 import Diadoc.Api.helpers.Tools;
 import org.apache.commons.io.IOUtils;
 import org.apache.http.*;
+import org.apache.http.auth.AuthScope;
 import org.apache.http.client.CredentialsProvider;
 import org.apache.http.client.HttpResponseException;
 import org.apache.http.client.config.RequestConfig;
+import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpUriRequest;
 import org.apache.http.client.methods.RequestBuilder;
 import org.apache.http.client.utils.URIBuilder;
@@ -23,6 +26,7 @@ import org.apache.http.conn.socket.PlainConnectionSocketFactory;
 import org.apache.http.conn.ssl.NoopHostnameVerifier;
 import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
 import org.apache.http.conn.ssl.TrustAllStrategy;
+import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
 import org.apache.http.impl.conn.PoolingHttpClientConnectionManager;
@@ -47,25 +51,47 @@ public class DiadocHttpClient {
 
     private final CloseableHttpClient httpClient;
     private final String baseUrl;
+    private final String apiClientId;
+    private final CredentialsProvider credentialsProvider;
     private volatile String solutionInfo;
+    private volatile String authToken;
 
-
+    // Основной конструктор
     public DiadocHttpClient(
-            CredentialsProvider credentialsProvider,
+            String apiClientId,
             String baseUrl,
             @Nullable HttpHost proxyHost,
             @Nullable ConnectionSettings connectionSettings) {
-        var sslSocketFactory = getTrustfulSslSocketFactory();
 
+        if (apiClientId == null || apiClientId.isEmpty()) {
+            throw new IllegalArgumentException("apiClientId cannot be null or empty");
+        }
+        if (baseUrl == null || baseUrl.isEmpty()) {
+            throw new IllegalArgumentException("baseUrl cannot be null or empty");
+        }
+
+        this.apiClientId = apiClientId;
+        this.baseUrl = baseUrl;
+        this.credentialsProvider = new BasicCredentialsProvider();
+
+        // Инициализируем credentials без токена
+        credentialsProvider.setCredentials(
+                AuthScope.ANY,
+                new DiadocCredentials(apiClientId, null)
+        );
+
+        var sslSocketFactory = getTrustfulSslSocketFactory();
         var connectionManager = new PoolingHttpClientConnectionManager(
                 RegistryBuilder.<ConnectionSocketFactory>create()
                         .register("https", sslSocketFactory)
                         .register("http", new PlainConnectionSocketFactory())
                         .build());
-        if(connectionSettings != null) {
+
+        if (connectionSettings != null) {
             connectionManager.setMaxTotal(connectionSettings.getMaxTotalConnections());
             connectionManager.setDefaultMaxPerRoute(connectionSettings.getMaxConnectionsPerRoute());
         }
+
         var httpClientBuilder = HttpClients
                 .custom()
                 .setSSLSocketFactory(sslSocketFactory)
@@ -80,21 +106,70 @@ public class DiadocHttpClient {
         }
 
         httpClient = httpClientBuilder.build();
-        this.baseUrl = baseUrl;
+    }
+
+    // Упрощённый конструктор
+    public DiadocHttpClient(String apiClientId, String baseUrl) {
+        this(apiClientId, baseUrl, null, null);
     }
 
     public String getBaseUrl() {
         return baseUrl;
     }
 
+    public String getApiClientId() {
+        return apiClientId;
+    }
+
+    public CredentialsProvider getCredentialsProvider() {
+        return credentialsProvider;
+    }
+
     public void setSolutionInfo(String solutionInfo) {
         this.solutionInfo = solutionInfo;
     }
+
+    // === Методы управления авторизацией ===
+
+    public void setCredentials(String authToken) {
+        this.authToken = authToken;
+        credentialsProvider.setCredentials(
+                AuthScope.ANY,
+                new DiadocCredentials(apiClientId, authToken)
+        );
+    }
+
+    public void clearCredentials() {
+        this.authToken = null;
+        credentialsProvider.setCredentials(
+                AuthScope.ANY,
+                new DiadocCredentials(apiClientId, null)
+        );
+    }
+
+    public boolean isAuthenticated() {
+        return authToken != null && !authToken.isEmpty();
+    }
+
+    @Nullable
+    public String getAuthToken() {
+        return authToken;
+    }
+
+    // === Методы выполнения запросов ===
 
     public byte[] performRequest(RequestBuilder requestBuilder) throws IOException {
         try (var response = httpClient.execute(createRequest(requestBuilder))) {
             return getResponseBytes(response);
         }
+    }
+
+    protected CloseableHttpResponse performCall(RequestBuilder requestBuilder) throws IOException {
+        return httpClient.execute(createRequest(requestBuilder));
+    }
+
+    protected CloseableHttpResponse performCall(HttpUriRequest request) throws IOException {
+        return httpClient.execute(request);
     }
 
     public GeneratedFile performRequestWithGeneratedFile(RequestBuilder requestBuilder) throws IOException, ParseException {
@@ -139,9 +214,12 @@ public class DiadocHttpClient {
                     new String(IOUtils.toByteArray(response.getEntity().getContent()), StandardCharsets.UTF_8),
                     tryGetRetryAfter(response),
                     traceId
-                    );
+            );
         }
-        return DiadocResponseInfo.success(IOUtils.toByteArray(response.getEntity().getContent()), response.getStatusLine().getStatusCode());
+        return DiadocResponseInfo.success(
+                IOUtils.toByteArray(response.getEntity().getContent()),
+                response.getStatusLine().getStatusCode()
+        );
     }
 
     private DiadocResponseInfo getRawResponse(HttpResponse response) throws IOException, ParseException {
@@ -165,11 +243,9 @@ public class DiadocHttpClient {
         var responseBody = new String(IOUtils.toByteArray(response.getEntity().getContent()), StandardCharsets.UTF_8);
         var traceId = getTraceId(response);
         var exception = new HttpResponseException(statusCode, responseBody);
-
         if (traceId != null) {
             exception.initCause(new KonturHttpException(statusCode, responseBody, traceId));
         }
-
         return exception;
     }
 
@@ -209,25 +285,23 @@ public class DiadocHttpClient {
 
     public byte[] waitTaskResult(String path, String taskId, @Nullable Integer timeoutInMillis) throws DiadocSdkException {
         var timeout = Duration.ofMinutes(5);
-
         if (timeoutInMillis != null) {
             timeout = Duration.ofMillis(timeoutInMillis);
         }
-
         var timeLimit = Instant.now().plus(timeout);
-
         try {
             while (true) {
                 try (var response = httpClient.execute(createWaitRequest(path, taskId))) {
                     var statusCode = response.getStatusLine().getStatusCode();
                     if (statusCode == HttpStatus.SC_NO_CONTENT) {
                         if (Instant.now().isAfter(timeLimit)) {
-                            throw new TimeoutException(String.format("Can't GET '%s'. Timeout %d seconds expired.", path, timeout.toSeconds()));
+                            throw new TimeoutException(String.format(
+                                    "Can't GET '%s'. Timeout %d seconds expired.",
+                                    path, timeout.toSeconds()
+                            ));
                         }
                         var retryAfter = tryGetRetryAfter(response);
-                        int delayInSeconds = retryAfter != null
-                                ? Math.min(retryAfter, 15)
-                                : 15;
+                        int delayInSeconds = retryAfter != null ? Math.min(retryAfter, 15) : 15;
                         try {
                             Thread.sleep((long) delayInSeconds * 1000);
                         } catch (InterruptedException e) {
@@ -238,7 +312,8 @@ public class DiadocHttpClient {
                     }
                     if (statusCode != HttpStatus.SC_OK) {
                         var traceId = getTraceId(response);
-                        var message = String.format("Status code: %d%sMessage: %s%sTraceId: %s%s",
+                        var message = String.format(
+                                "Status code: %d%sMessage: %s%sTraceId: %s%s",
                                 response.getStatusLine().getStatusCode(),
                                 System7Emu.lineSeparator(),
                                 response.getStatusLine().getReasonPhrase(),

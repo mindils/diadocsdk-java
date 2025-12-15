@@ -8,7 +8,7 @@ import java.security.cert.X509Certificate;
 public class OidcAuthenticateClient extends AuthenticateClient {
 
     public OidcAuthenticateClient() {
-        super(null, null);
+        super(null);
     }
 
     @Override
@@ -26,15 +26,7 @@ public class OidcAuthenticateClient extends AuthenticateClient {
         throw new UnsupportedOperationException("Cannot determine Diadoc authentication operations for OIDC authentication.");
     }
 
-    @Override
-    public String authenticateWithoutAutoConfirm(X509Certificate currentCert) throws DiadocSdkException {
-        throw new UnsupportedOperationException("Cannot determine Diadoc authentication operations for OIDC authentication.");
-    }
-
-    @Override
-    public String authenticateWithoutAutoConfirm(String thumbprint) throws DiadocSdkException {
-        throw new UnsupportedOperationException("Cannot determine Diadoc authentication operations for OIDC authentication.");
-    }
+    // Методы authenticateWithoutAutoConfirm УДАЛЕНЫ, так как они удалены из родительского класса
 
     @Override
     public void authenticateByThumbprint(String thumbprint) throws DiadocSdkException {
@@ -55,5 +47,4 @@ public class OidcAuthenticateClient extends AuthenticateClient {
     public void confirmAuthenticationByCertificate(X509Certificate currentCert, String token) throws DiadocSdkException {
         throw new UnsupportedOperationException("Cannot determine Diadoc authentication operations for OIDC authentication.");
     }
-
 }
