@@ -1,8 +1,5 @@
 package Diadoc.Api.sign;
 
-import ru.CryptoPro.JCP.JCP;
-
-import java.security.NoSuchAlgorithmException;
 import java.security.Signature;
 import java.security.cert.X509Certificate;
 
@@ -14,38 +11,21 @@ public class GOSTSignInfoProvider {
     }
 
     public Signature getSignatureInstance() {
-        try {
-            if (gostSignType == GOSTSignType.GOST2001) {
-                return Signature.getInstance(JCP.GOST_EL_SIGN_NAME);
-            }
-            if (gostSignType == GOSTSignType.GOST2012) {
-                return Signature.getInstance(JCP.GOST_SIGN_2012_256_NAME);
-            }
-        } catch (NoSuchAlgorithmException ignored) {
-        }
-        throw new IllegalStateException("Invalid gostSignType");
+        throw new UnsupportedOperationException(
+            "GOST signature requires CryptoPro JCP which is not included in this build."
+        );
     }
 
     public String getDigestOID() {
-        if (gostSignType == GOSTSignType.GOST2001) {
-            return JCP.GOST_DIGEST_OID;
-        }
-        if (gostSignType == GOSTSignType.GOST2012) {
-            return JCP.GOST_DIGEST_2012_256_OID;
-        }
-
-        throw new IllegalStateException("Invalid gostSignType");
+        throw new UnsupportedOperationException(
+            "GOST digest OID requires CryptoPro JCP which is not included in this build."
+        );
     }
 
     public String getSignOID() {
-        if (gostSignType == GOSTSignType.GOST2001) {
-            return JCP.GOST_EL_KEY_OID;
-        }
-        if (gostSignType == GOSTSignType.GOST2012) {
-            return JCP.GOST_PARAMS_SIG_2012_256_KEY_OID;
-        }
-
-        throw new IllegalStateException("Invalid gostSignType");
+        throw new UnsupportedOperationException(
+            "GOST sign OID requires CryptoPro JCP which is not included in this build."
+        );
     }
 
     private GOSTSignType getGOSTType(X509Certificate cert) {
@@ -55,8 +35,6 @@ public class GOSTSignInfoProvider {
         if (cert.getSigAlgOID().equals("1.2.643.7.1.1.3.2")) {
             return GOSTSignType.GOST2012;
         }
-
         throw new IllegalArgumentException(String.format("OID %s not supported", cert.getSigAlgOID()));
     }
 }
-

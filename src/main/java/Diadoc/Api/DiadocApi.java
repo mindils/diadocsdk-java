@@ -1,8 +1,5 @@
 package Diadoc.Api;
 
-import Diadoc.Api.auth.*;
-import Diadoc.Api.auth.oidc.OidcAuthManager;
-import Diadoc.Api.auth.oidc.TokenProvider;
 import Diadoc.Api.counteragent.CounteragentClient;
 import Diadoc.Api.counteragentGroup.CounteragentGroupClient;
 import Diadoc.Api.department.DepartmentClient;
@@ -19,61 +16,63 @@ import Diadoc.Api.message.MessageClient;
 import Diadoc.Api.operators.OperatorClient;
 import Diadoc.Api.organizations.OrganizationClient;
 import Diadoc.Api.parse.ParseClient;
+import Diadoc.Api.partnerEvents.PartnerEventsClient;
 import Diadoc.Api.powersOfAttorney.PowerOfAttorneyClient;
 import Diadoc.Api.print.PrintFormClient;
 import Diadoc.Api.shelf.ShelfClient;
 import Diadoc.Api.sign.SignClient;
 import Diadoc.Api.template.TemplateClient;
 import Diadoc.Api.user.UserClient;
-import Diadoc.Api.partnerEvents.PartnerEventsClient;
 import org.apache.http.HttpHost;
 import org.jetbrains.annotations.Nullable;
 
 public class DiadocApi {
 
-    private final AuthenticationType authenticationType;
-    private final AuthManager authManager;
-    private final AuthenticateClient authClient;
-    private final OrganizationClient organizationClient;
-    private final DepartmentClient departmentClient;
-    private final EmployeeClient employeeClient;
-    private final UserClient userClient;
-    private final CounteragentClient counteragentClient;
-    private final CounteragentGroupClient counteragentGroupClient;
-    private final GenerateClient generateClient;
-    private final ShelfClient shelfClient;
-    private final MessageClient messageClient;
-    private final TemplateClient templateClient;
-    private final DocumentClient documentClient;
-    private final EventsClient eventsClient;
-    private final ParseClient parseClient;
-    private final PrintFormClient printFormClient;
-    private final SignClient signClient;
-    private final DocumentTypeClient documentTypeClient;
-    private final DocflowClient docflowClient;
-    private final PowerOfAttorneyClient powerOfAttorneyClient;
-    private final EmployeePowerOfAttorneyClient employeePowerOfAttorneyClient;
-    private final DocumentWorkflowClient documentWorkflowClient;
-    private final OperatorClient operatorClient;
-    private final PartnerEventsClient partnerEventsClient;
-    private final DiadocHttpClient diadocHttpClient;
+    private OrganizationClient organizationClient;
+    private DepartmentClient departmentClient;
+    private EmployeeClient employeeClient;
+    private UserClient userClient;
+    private CounteragentClient counteragentClient;
+    private CounteragentGroupClient counteragentGroupClient;
+    private GenerateClient generateClient;
+    private ShelfClient shelfClient;
+    private MessageClient messageClient;
+    private TemplateClient templateClient;
+    private DocumentClient documentClient;
+    private EventsClient eventsClient;
+    private ParseClient parseClient;
+    private PrintFormClient printFormClient;
+    private SignClient signClient;
+    private DocumentTypeClient documentTypeClient;
+    private DocflowClient docflowClient;
+    private PowerOfAttorneyClient powerOfAttorneyClient;
+    private EmployeePowerOfAttorneyClient employeePowerOfAttorneyClient;
+    private DocumentWorkflowClient documentWorkflowClient;
+    private OperatorClient operatorClient;
+    private PartnerEventsClient partnerEventsClient;
+
+    protected final DiadocHttpClient diadocHttpClient;
 
     public DiadocApi(String apiClientId, String url, @Nullable HttpHost proxyHost, @Nullable ConnectionSettings connectionSettings) {
-        this(new AuthManager(apiClientId), url, proxyHost, connectionSettings);
+        this(
+            new DiadocHttpClient(
+                apiClientId,
+                url,
+                proxyHost,
+                connectionSettings
+            )
+        );
     }
 
-    public DiadocApi(TokenProvider tokenProvider,  String url, @Nullable HttpHost proxyHost, @Nullable ConnectionSettings connectionSettings) {
-        this(new OidcAuthManager(tokenProvider), url, proxyHost, connectionSettings);
+    public DiadocApi(String apiClientId, String url) {
+        this(apiClientId, url, null, null);
     }
 
-    private DiadocApi(IAuthManager authManager, String url, @Nullable HttpHost proxyHost, @Nullable ConnectionSettings connectionSettings) {
-        if (url == null) {
-            throw new IllegalArgumentException("url");
+    public DiadocApi(DiadocHttpClient diadocHttpClient) {
+        if (diadocHttpClient == null) {
+            throw new IllegalArgumentException("diadocHttpClient");
         }
-        this.authManager = authManager.getAuthenticationType().equals(AuthenticationType.DIADOC) ? (AuthManager) authManager : new FallbackAuthManager();
-        diadocHttpClient = new DiadocHttpClient(authManager.getCredentialsProvider(), url, proxyHost, connectionSettings);
-        authenticationType = authManager.getAuthenticationType();
-        authClient = authManager.createAuthenticateClient(diadocHttpClient);
+        this.diadocHttpClient = diadocHttpClient;
         organizationClient = new OrganizationClient(diadocHttpClient);
         departmentClient = new DepartmentClient(diadocHttpClient);
         employeeClient = new EmployeeClient(diadocHttpClient);
@@ -96,14 +95,6 @@ public class DiadocApi {
         documentWorkflowClient = new DocumentWorkflowClient(diadocHttpClient);
         operatorClient = new OperatorClient(diadocHttpClient);
         partnerEventsClient = new PartnerEventsClient(diadocHttpClient);
-    }
-
-    public DiadocApi(String apiClientId, String url) {
-        this(apiClientId, url, null, null);
-    }
-
-    public AuthenticateClient getAuthClient() {
-        return authClient;
     }
 
     public DepartmentClient getDepartmentClient() {
@@ -195,14 +186,6 @@ public class DiadocApi {
         return documentWorkflowClient;
     }
 
-    public AuthManager getAuthManager() {
-        return authManager;
-    }
-
-    public AuthenticationType getAuthenticationType() {
-        return authenticationType;
-    }
-
     public TemplateClient getTemplateClient() {
         return templateClient;
     }
@@ -211,13 +194,11 @@ public class DiadocApi {
         return operatorClient;
     }
 
-    public PartnerEventsClient getPartnerEventsClient() { return partnerEventsClient; }
+    public PartnerEventsClient getPartnerEventsClient() {
+        return partnerEventsClient;
+    }
 
     public DiadocHttpClient getDiadocHttpClient() {
         return diadocHttpClient;
-    }
-
-    public void setSolutionInfo(String solutionInfo) {
-        diadocHttpClient.setSolutionInfo(solutionInfo);
     }
 }
